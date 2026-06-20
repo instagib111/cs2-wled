@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS2-WLED — Animations</title>
+<link rel="stylesheet" href="/ledview.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d0d0f; --card: #16181c; --border: #2a2d35;
+  --text: #dde1ea; --muted: #6b7280; --accent: #3b82f6;
+  --led-bg: var(--card); --led-border: var(--border);
+}
+body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 16px; border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+header a { color: var(--muted); text-decoration: none; font-size: 13px; }
+header a:hover { color: var(--text); }
+header h1 { font-size: 15px; font-weight: 600; }
+
+/* ── Visualisation du ruban LED : voir ledview.css (composant partagé) ── */
+#strip-wrap { padding: 12px 16px 0; }
+
+/* ── Grid ── */
+#grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px; padding: 14px 16px;
+}
+
+.anim-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px;
+}
+.anim-card.playing { border-color: var(--accent); }
+.anim-card.disabled { opacity: 0.45; }
+
+/* card header */
+.card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.color-swatch {
+  width: 16px; height: 16px; border-radius: 3px;
+  border: 1px solid #444; cursor: pointer; flex-shrink: 0;
+}
+.card-label { font-size: 12px; font-weight: 600; flex: 1; }
+
+/* toggle switch */
+.tog { position: relative; display: inline-block; width: 32px; height: 17px; flex-shrink: 0; }
+.tog input { opacity: 0; width: 0; height: 0; position: absolute; }
+.tog-track {
+  position: absolute; inset: 0; border-radius: 9px;
+  background: #333; transition: background .2s; cursor: pointer;
+}
+.tog input:checked + .tog-track { background: var(--accent); }
+.tog-track::after {
+  content: ''; position: absolute;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: #fff; top: 2px; left: 2px;
+  transition: left .2s;
+}
+.tog input:checked + .tog-track::after { left: 17px; }
+
+.btn-play {
+  background: none; border: 1px solid var(--border); color: var(--text);
+  border-radius: 4px; padding: 2px 9px; font-size: 11px; cursor: pointer;
+}
+.btn-play:hover { background: #22252d; }
+.btn-play.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* param rows */
+.p-row {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--muted); margin-bottom: 7px;
+}
+.p-row:last-child { margin-bottom: 0; }
+.p-row > label { width: 52px; flex-shrink: 0; }
+.p-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.p-row select {
+  flex: 1; background: #1e2330; border: 1px solid var(--border);
+  color: var(--text); border-radius: 4px; padding: 2px 5px; font-size: 11px;
+}
+.val { min-width: 38px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; font-size: 11px; }
+
+/* segment visualizer */
+.seg-row { flex-wrap: wrap; row-gap: 5px; }
+.seg-bar {
+  width: 100%; height: 5px; background: #1a1c22;
+  border-radius: 3px; margin-top: 4px; overflow: hidden; position: relative;
+}
+.seg-bar-fill {
+  position: absolute; height: 100%;
+  background: var(--accent); border-radius: 3px;
+  transition: left .1s, width .1s;
+}
+
+/* color popup */
+#cpop {
+  position: fixed; z-index: 200;
+  background: #1c1f26; border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px; width: 188px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.6); display: none;
+}
+#cpop.open { display: block; }
+#cwheel { display: block; border-radius: 50%; cursor: crosshair; margin: 0 auto 9px; }
+.sl-row { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.sl-row label { width: 14px; }
+.sl-row input { flex: 1; accent-color: var(--accent); }
+#cpop-ok {
+  display: block; width: 100%; margin-top: 6px;
+  background: var(--accent); border: none; color: #fff;
+  border-radius: 5px; padding: 5px; font-size: 12px; cursor: pointer;
+}
+
+/* ── Simulation ── */
+#sim-panel {
+  margin: 12px 16px 0;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px;
+}
+.sim-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.sim-title { font-size: 13px; font-weight: 600; flex: 1; }
+.sim-hint { font-size: 11px; color: var(--muted); font-weight: 400; }
+#sim-body {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 9px 20px;
+}
+#sim-body.disabled { opacity: .4; pointer-events: none; }
+.sim-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.sim-row.span2 { grid-column: 1 / -1; }
+.sim-row > label { width: 70px; flex-shrink: 0; }
+.sim-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.sim-row select {
+  background: #1e2330; border: 1px solid var(--border);
+  color: var(--text); border-radius: 4px; padding: 3px 6px; font-size: 11px;
+}
+#sim-bomb-btn {
+  margin-left: auto; background: #2a1010; border-color: #5a1a1a; color: #ff8070;
+}
+#sim-bomb-btn:hover { background: #3a1515; }
+#sim-bomb-btn.armed { background: #5a1010; border-color: #ff3020; color: #fff; }
+#sim-drain { background: #2a1a10; border-color: #5a3a1a; color: #ffb070; }
+#sim-drain:hover { background: #3a2415; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="/">← Dashboard</a>
+  <h1>Animations LED</h1>
+</header>
+
+<div id="strip-wrap"><div id="led-monitor"></div></div>
+
+<div id="sim-panel">
+  <div class="sim-head">
+    <span class="sim-title">🎮 Simulation en jeu <span class="sim-hint">— injecte un faux état pour visualiser le layout</span></span>
+    <label class="tog"><input type="checkbox" id="sim-en"><span class="tog-track"></span></label>
+  </div>
+  <div id="sim-body" class="disabled">
+    <div class="sim-row"><label>Santé</label><input type="range" id="sim-hp" min="0" max="100" value="100"><span class="val" id="sim-hp-v">100</span></div>
+    <div class="sim-row"><label>Armure</label><input type="range" id="sim-arm" min="0" max="100" value="100"><span class="val" id="sim-arm-v">100</span></div>
+    <div class="sim-row"><label>Chargeur</label><input type="range" id="sim-ammo" min="0" max="30" value="30"><span class="val" id="sim-ammo-v">30/30</span></div>
+    <div class="sim-row"><label>Taille chrg.</label><input type="range" id="sim-ammomax" min="1" max="100" value="30"><span class="val" id="sim-ammomax-v">30</span></div>
+    <div class="sim-row"><label>Kills</label><input type="range" id="sim-kills" min="0" max="5" value="0"><span class="val" id="sim-kills-v">0</span></div>
+    <div class="sim-row span2">
+      <label>Équipe</label>
+      <select id="sim-team"><option value="CT">CT</option><option value="T">T</option></select>
+      <label style="width:auto;margin-left:14px">Phase</label>
+      <select id="sim-phase"><option value="live">Live</option><option value="freezetime">Freeze</option><option value="over">Fin</option></select>
+      <button id="sim-bomb-btn" class="btn-play">💣 Planter la bombe</button>
+      <button id="sim-drain" class="btn-play">🔫 Vider le chargeur</button>
+    </div>
+    <div class="sim-row span2">
+      <label><input type="checkbox" id="sim-bomb-planted"> 💣 Bombe plantée (statique)</label>
+      <label style="width:auto;margin-left:14px">Décompte</label>
+      <input type="range" id="sim-bomb-cd" min="0" max="40" value="30" style="flex:1">
+      <span class="val" id="sim-bomb-cd-v">30s</span>
+    </div>
+  </div>
+</div>
+
+<div id="grid"></div>
+
+<!-- Color picker -->
+<div id="cpop">
+  <canvas id="cwheel" width="156" height="156"></canvas>
+  <div class="sl-row"><label>☀</label><input type="range" id="bri-sl" min="0" max="100" value="100"></div>
+  <button id="cpop-ok">OK</button>
+</div>
+
+<script src="/ledview.js"></script>
+<script>
+// ── LED monitor (composant partagé ledview.js) ──
+const ledEls = buildLedMonitor(document.getElementById('led-monitor'));
+
+new EventSource('/events').onmessage = e => {
+  const msg = JSON.parse(e.data);
+  if (msg.leds) applyLeds(ledEls, msg.leds);
+};
+
+// ── Animation types ──
+function fmtLoops(n) { return n === 0 ? '∞' : n + '×'; }
+
+const TYPES = [
+  ['flash',     'Flash — couleur fixe'],
+  ['pulse',     'Pulse — sine doux'],
+  ['sweep',     'Balayage — gauche→droite'],
+  ['explosion', 'Explosion — centre→bords'],
+  ['strobe',    'Stroboscope — clignotement rapide'],
+];
+
+let anims = {};
+let popKey = null;
+let bri    = 1;
+
+async function load() {
+  anims = await fetch('/api/animations').then(r => r.json());
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (const [k, cfg] of Object.entries(anims)) grid.appendChild(card(k, cfg));
+}
+
+function card(key, cfg) {
+  const el = document.createElement('div');
+  el.className = 'anim-card' + (cfg.enabled === false ? ' disabled' : '');
+  el.dataset.key = key;
+
+  const sw   = `rgb(${cfg.color.r},${cfg.color.g},${cfg.color.b})`;
+  const s0   = cfg.segStart ?? 0;
+  const s1   = cfg.segEnd   ?? 66;
+  const opts = TYPES.map(([v,l]) => `<option value="${v}"${cfg.type===v?' selected':''}>${l}</option>`).join('');
+
+  el.innerHTML = `
+    <div class="card-header">
+      <div class="color-swatch" style="background:${sw}"></div>
+      <span class="card-label">${cfg.label}</span>
+      <label class="tog"><input type="checkbox" class="en-cb"${cfg.enabled!==false?' checked':''}><span class="tog-track"></span></label>
+      <button class="btn-play">▶ Test</button>
+    </div>
+    <div class="p-row">
+      <label>Type</label>
+      <select class="typ-sel">${opts}</select>
+    </div>
+    <div class="p-row">
+      <label>Durée</label>
+      <input type="range" class="dur-sl" min="50" max="5000" step="50" value="${cfg.duration}">
+      <span class="val dur-v">${cfg.duration}ms</span>
+    </div>
+    <div class="p-row">
+      <label>Vitesse</label>
+      <input type="range" class="spd-sl" min="0.25" max="4" step="0.25" value="${cfg.speed ?? 1}">
+      <span class="val spd-v">×${(cfg.speed ?? 1).toFixed(2)}</span>
+    </div>
+    <div class="p-row">
+      <label>Boucles</label>
+      <input type="range" class="lps-sl" min="0" max="10" step="1" value="${cfg.loops ?? 1}">
+      <span class="val lps-v">${fmtLoops(cfg.loops ?? 1)}</span>
+    </div>
+    <div class="p-row seg-row">
+      <label>Zone</label>
+      <span style="color:var(--text);font-size:11px">De</span>
+      <input type="range" class="s0-sl" min="0" max="66" value="${s0}" style="flex:1">
+      <span class="val s0-v">${s0}</span>
+      <span style="color:var(--muted)">→</span>
+      <input type="range" class="s1-sl" min="0" max="66" value="${s1}" style="flex:1">
+      <span class="val s1-v">${s1}</span>
+    </div>
+    <div class="seg-bar"><div class="seg-bar-fill" style="left:${pct(s0)}%;width:${pct(s1-s0)}%"></div></div>
+  `;
+
+  // Test button
+  el.querySelector('.btn-play').addEventListener('click', async () => {
+    if (cfg.enabled === false) return;
+    const btn = el.querySelector('.btn-play');
+    btn.classList.add('active'); btn.textContent = '◼';
+    el.classList.add('playing');
+    await fetch(`/api/preview/${key}`, { method: 'POST' });
+    setTimeout(() => { btn.classList.remove('active'); btn.textContent = '▶ Test'; el.classList.remove('playing'); },
+      (anims[key]?.duration ?? 1000) + 300);
+  });
+
+  // Enabled toggle
+  el.querySelector('.en-cb').addEventListener('change', async function() {
+    cfg.enabled = this.checked;
+    el.classList.toggle('disabled', !this.checked);
+    await api(key, { enabled: this.checked });
+  });
+
+  // Type
+  el.querySelector('.typ-sel').addEventListener('change', async function() {
+    cfg.type = this.value;
+    await api(key, { type: this.value });
+  });
+
+  // Duration
+  el.querySelector('.dur-sl').addEventListener('input', async function() {
+    const v = +this.value; cfg.duration = v;
+    el.querySelector('.dur-v').textContent = v + 'ms';
+    await api(key, { duration: v });
+  });
+
+  // Speed
+  el.querySelector('.spd-sl').addEventListener('input', async function() {
+    const v = parseFloat(this.value);
+    cfg.speed = v;
+    el.querySelector('.spd-v').textContent = '×' + v.toFixed(2);
+    await api(key, { speed: v });
+  });
+
+  // Loops
+  el.querySelector('.lps-sl').addEventListener('input', async function() {
+    const v = parseInt(this.value);
+    cfg.loops = v;
+    el.querySelector('.lps-v').textContent = fmtLoops(v);
+    await api(key, { loops: v });
+  });
+
+  // Segment start
+  el.querySelector('.s0-sl').addEventListener('input', function() {
+    let v = +this.value;
+    if (v >= cfg.segEnd) { v = cfg.segEnd - 1; this.value = v; }
+    cfg.segStart = v;
+    el.querySelector('.s0-v').textContent = v;
+    refreshBar(el, cfg);
+    api(key, { segStart: v });
+  });
+
+  // Segment end
+  el.querySelector('.s1-sl').addEventListener('input', function() {
+    let v = +this.value;
+    if (v <= cfg.segStart) { v = cfg.segStart + 1; this.value = v; }
+    cfg.segEnd = v;
+    el.querySelector('.s1-v').textContent = v;
+    refreshBar(el, cfg);
+    api(key, { segEnd: v });
+  });
+
+  // Color swatch
+  el.querySelector('.color-swatch').addEventListener('click', e => openPop(e, key));
+
+  return el;
+}
+
+function pct(n) { return (n / 66 * 100).toFixed(1); }
+
+function refreshBar(el, cfg) {
+  const fill = el.querySelector('.seg-bar-fill');
+  fill.style.left  = pct(cfg.segStart ?? 0) + '%';
+  fill.style.width = pct((cfg.segEnd ?? 66) - (cfg.segStart ?? 0)) + '%';
+}
+
+async function api(key, data) {
+  await fetch(`/api/animations/${key}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+}
+
+// ── Color wheel ──
+const cpop   = document.getElementById('cpop');
+const cwheel = document.getElementById('cwheel');
+const wctx   = cwheel.getContext('2d');
+const briSl  = document.getElementById('bri-sl');
+
+function drawWheel() {
+  const W = cwheel.width, cx = W/2, r = cx;
+  const img = wctx.createImageData(W, W);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const dx = x-cx, dy = y-cx, d = Math.sqrt(dx*dx+dy*dy);
+    if (d > r) continue;
+    const h = (Math.atan2(dy,dx)*180/Math.PI+360)%360;
+    const [rr,gg,bb] = hsv(h, d/r, bri);
+    const i = (y*W+x)*4;
+    img.data[i]=rr; img.data[i+1]=gg; img.data[i+2]=bb; img.data[i+3]=255;
+  }
+  wctx.putImageData(img, 0, 0);
+}
+drawWheel();
+
+briSl.addEventListener('input', () => { bri = briSl.value/100; drawWheel(); });
+
+function openPop(e, key) {
+  popKey = key;
+  const c = anims[key].color;
+  const { v } = rgb2hsv(c.r,c.g,c.b);
+  bri = v || 1; briSl.value = Math.round(bri*100); drawWheel();
+  const r2 = e.target.getBoundingClientRect();
+  cpop.style.top  = (r2.bottom + 6 + scrollY) + 'px';
+  cpop.style.left = Math.min(r2.left, innerWidth-200) + 'px';
+  cpop.classList.add('open');
+}
+
+cwheel.addEventListener('click', async e => {
+  if (!popKey) return;
+  const r2 = cwheel.getBoundingClientRect();
+  const [rr,gg,bb] = wctx.getImageData(Math.round(e.clientX-r2.left), Math.round(e.clientY-r2.top), 1, 1).data;
+  const color = { r: rr, g: gg, b: bb };
+  anims[popKey].color = color;
+  document.querySelector(`.anim-card[data-key="${popKey}"] .color-swatch`).style.background = `rgb(${rr},${gg},${bb})`;
+  await api(popKey, { color });
+});
+
+document.getElementById('cpop-ok').addEventListener('click', () => { cpop.classList.remove('open'); popKey = null; });
+document.addEventListener('click', e => {
+  if (!cpop.contains(e.target) && !e.target.classList.contains('color-swatch')) {
+    cpop.classList.remove('open'); popKey = null;
+  }
+});
+
+// ── Color utils ──
+function hsv(h, s, v) {
+  const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c;
+  let r=0,g=0,b=0;
+  if(h<60){r=c;g=x}else if(h<120){r=x;g=c}else if(h<180){g=c;b=x}
+  else if(h<240){g=x;b=c}else if(h<300){r=x;b=c}else{r=c;b=x}
+  return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
+}
+function rgb2hsv(r,g,b) {
+  r/=255;g/=255;b/=255;
+  const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;
+  let h=0;
+  if(d){if(M===r)h=((g-b)/d+6)%6;else if(M===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;}
+  return {h,s:M?d/M:0,v:M};
+}
+
+// ── Simulation ──
+const $ = id => document.getElementById(id);
+const simEn = $('sim-en'), simBody = $('sim-body');
+
+function simValues() {
+  return {
+    enabled:  simEn.checked,
+    health:   +$('sim-hp').value,
+    armor:    +$('sim-arm').value,
+    ammoClip: +$('sim-ammo').value,
+    ammoMax:  +$('sim-ammomax').value,
+    kills:    +$('sim-kills').value,
+    team:      $('sim-team').value,
+    phase:     $('sim-phase').value,
+    bomb:      $('sim-bomb-planted').checked ? 'planted' : null,
+    bombCountdown: +$('sim-bomb-cd').value,
+  };
+}
+
+function refreshSimLabels() {
+  $('sim-hp-v').textContent     = $('sim-hp').value;
+  $('sim-arm-v').textContent    = $('sim-arm').value;
+  $('sim-ammo-v').textContent   = $('sim-ammo').value + '/' + $('sim-ammomax').value;
+  $('sim-ammomax-v').textContent = $('sim-ammomax').value;
+  $('sim-kills-v').textContent  = $('sim-kills').value;
+  $('sim-bomb-cd-v').textContent = $('sim-bomb-cd').value + 's';
+}
+
+let simBusy = false, simQueued = false;
+async function pushSim() {
+  refreshSimLabels();
+  if (simBusy) { simQueued = true; return; }   // coalesce les envois rapides (drag de sliders)
+  simBusy = true;
+  try {
+    await fetch('/api/simulate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(simValues()),
+    });
+  } finally {
+    simBusy = false;
+    if (simQueued) { simQueued = false; pushSim(); }
+  }
+}
+
+simEn.addEventListener('change', () => {
+  simBody.classList.toggle('disabled', !simEn.checked);
+  pushSim();
+});
+
+['sim-hp','sim-arm','sim-ammo','sim-ammomax','sim-kills','sim-team','sim-phase','sim-bomb-planted','sim-bomb-cd']
+  .forEach(id => $(id).addEventListener('input', () => { if (simEn.checked) pushSim(); else refreshSimLabels(); }));
+
+// La taille du chargeur borne le slider de munitions
+$('sim-ammomax').addEventListener('input', () => {
+  const max = +$('sim-ammomax').value;
+  $('sim-ammo').max = max;
+  if (+$('sim-ammo').value > max) $('sim-ammo').value = max;
+  refreshSimLabels();
+});
+
+// Planter la bombe : lance le décompte de 40s côté serveur
+let bombInterval = null;
+$('sim-bomb-btn').addEventListener('click', async () => {
+  if (!simEn.checked) { simEn.checked = true; simBody.classList.remove('disabled'); await pushSim(); }
+  await fetch('/api/simulate/bomb', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(simValues()),
+  });
+  // Retour visuel : décompte sur le bouton
+  const btn = $('sim-bomb-btn');
+  const end = Date.now() + 40000;
+  btn.classList.add('armed');
+  clearInterval(bombInterval);
+  bombInterval = setInterval(() => {
+    const left = Math.max(0, (end - Date.now()) / 1000);
+    if (left <= 0) {
+      clearInterval(bombInterval);
+      btn.classList.remove('armed');
+      btn.textContent = '💣 Planter la bombe';
+    } else {
+      btn.textContent = `💣 ${left.toFixed(1)}s`;
+    }
+  }, 100);
+});
+
+// Vider le chargeur : décrémente progressivement de plein à zéro
+$('sim-drain').addEventListener('click', () => {
+  if (!simEn.checked) { simEn.checked = true; simBody.classList.remove('disabled'); }
+  const max  = +$('sim-ammomax').value;
+  const ammo = $('sim-ammo');
+  let clip = max;
+  ammo.value = clip;
+  const step = Math.max(1, Math.round(max / 25));
+  const timer = setInterval(() => {
+    clip = Math.max(0, clip - step);
+    ammo.value = clip;
+    pushSim();
+    if (clip === 0) clearInterval(timer);
+  }, 110);
+});
+
+load();
+</script>
+</body>
+</html>

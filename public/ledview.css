@@ -1,0 +1,51 @@
+/* Visualisation du ruban LED — disposition physique en U autour de l'écran.
+   Partagé entre le dashboard (index.html) et la page Animations (settings.html). */
+.led-monitor {
+  background: var(--led-bg, #0d1220);
+  border: 1px solid var(--led-border, #1a2438);
+  border-radius: 8px;
+  padding: 12px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+}
+.led-left   { grid-column: 1; grid-row: 1; }
+.led-screen { grid-column: 2; grid-row: 1; }
+.led-right  { grid-column: 3; grid-row: 1; }
+.led-bottom { grid-column: 1 / span 3; grid-row: 2; }
+
+.led-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+.led-right { flex-direction: column-reverse; } /* 55 en bas → 66 en haut */
+.led-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.led-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  border: 1px dashed var(--led-border, #1e2a44);
+  border-radius: 6px;
+  font-size: 0.6rem;
+  letter-spacing: 3px;
+  color: #2a3650;
+  font-weight: 700;
+}
+
+.led {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: #111;
+  flex-shrink: 0;
+  transition: background .05s;
+}

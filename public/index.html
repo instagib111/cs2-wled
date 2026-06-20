@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CS2-WLED</title>
+<link rel="stylesheet" href="/ledview.css">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #07090e;
+  color: #c8d4e8;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+/* ── Header ── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #0d1220;
+  border: 1px solid #1a2438;
+  border-radius: 8px;
+  padding: 10px 16px;
+  flex-shrink: 0;
+}
+.team {
+  font-size: 1rem; font-weight: 800; letter-spacing: 3px;
+  padding: 4px 14px; border-radius: 5px; min-width: 70px; text-align: center;
+}
+.team-ct   { background: #0f2650; color: #5aadff; }
+.team-t    { background: #3a1800; color: #ff8840; }
+.team-none { background: #141820; color: #445; }
+.kills { font-size: 1.6rem; font-weight: 900; letter-spacing: 1px; }
+.kills span { font-size: 0.7rem; color: #3a4a6a; display: block; text-align: center; letter-spacing: 2px; }
+.phase {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 2px; padding: 4px 12px; border-radius: 5px;
+}
+.phase-live      { background: #0a2a18; color: #36cc6a; }
+.phase-freezetime{ background: #081a38; color: #3a7acc; }
+.phase-over      { background: #111520; color: #445; }
+.phase-menu      { background: #0a1a20; color: #2a8a9a; }
+.conn { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; color: #3a4a6a; }
+.dot { width: 7px; height: 7px; border-radius: 50%; }
+.dot-ok   { background: #36cc6a; box-shadow: 0 0 6px #36cc6a; }
+.dot-lost { background: #cc3020; }
+
+/* ── Bombe ── */
+.bomb-card {
+  background: #120808; border: 1px solid #3a1010; border-radius: 8px;
+  padding: 14px 20px; display: none; align-items: center; gap: 20px; flex-shrink: 0;
+}
+.bomb-card.on { display: flex; }
+.bomb-icon { font-size: 1.8rem; }
+.bomb-info { flex: 1; }
+.bomb-label { font-size: 0.65rem; letter-spacing: 3px; color: #7a3030; margin-bottom: 4px; }
+.bomb-timer { font-size: 3.2rem; font-weight: 900; color: #ff3020; letter-spacing: 2px; line-height: 1; }
+.bomb-timer.pulse { animation: bpulse .25s ease-in-out infinite alternate; }
+@keyframes bpulse { to { opacity: .35; } }
+.bomb-bar-wrap { flex: 1; }
+.bomb-bar-label { font-size: 0.65rem; letter-spacing: 2px; color: #7a3030; margin-bottom: 6px; }
+.bomb-bar-bg { height: 10px; background: #1e0a0a; border-radius: 5px; overflow: hidden; }
+.bomb-bar-fill { height: 100%; border-radius: 5px; transition: width .15s linear, background .5s; }
+
+/* ── Stats ── */
+.stats {
+  background: #0d1220; border: 1px solid #1a2438; border-radius: 8px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
+}
+.stat { display: grid; grid-template-columns: 52px 1fr 56px; align-items: center; gap: 12px; }
+.stat-label { font-size: 0.65rem; letter-spacing: 2px; color: #3a4a6a; font-weight: 700; }
+.bar-bg { height: 7px; background: #111825; border-radius: 4px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 4px; transition: width .2s ease, background .3s; }
+.stat-val { font-size: 0.85rem; font-weight: 700; text-align: right; color: #a0b0cc; }
+
+/* ── Contrôles ── */
+.controls {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 16px; background: #0d1220;
+  border: 1px solid #1a2438; border-radius: 8px; flex-shrink: 0;
+}
+.btn-power {
+  padding: 6px 18px; border: none; border-radius: 5px;
+  font-weight: 700; font-size: 0.78rem; letter-spacing: 1px; cursor: pointer;
+}
+.btn-on  { background: #0a3a20; color: #36cc6a; }
+.btn-off { background: #3a0a0a; color: #cc3020; }
+.cp-trigger {
+  display: flex; align-items: center; gap: 8px;
+  margin-left: auto; cursor: pointer; font-size: 0.72rem; color: #3a4a6a; user-select: none;
+}
+.cp-swatch {
+  width: 26px; height: 26px; border-radius: 5px;
+  border: 2px solid #2a3a5a; transition: transform .1s, border-color .15s;
+}
+.cp-trigger:hover .cp-swatch { transform: scale(1.1); border-color: #4a6aaa; }
+
+/* ── Color Picker ── */
+.cp-panel {
+  background: #0d1220; border: 1px solid #1a2438; border-radius: 8px;
+  padding: 14px 16px; display: none; gap: 16px; flex-shrink: 0;
+}
+.cp-panel.open { display: flex; }
+
+.cp-wheel-wrap { position: relative; width: 160px; height: 160px; flex-shrink: 0; }
+#cp-wheel { display: block; cursor: crosshair; border-radius: 50%; }
+.cp-dot {
+  position: absolute; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 0 4px rgba(0,0,0,.9);
+  pointer-events: none; transform: translate(-50%,-50%);
+}
+
+.cp-right { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+
+.cp-row { display: flex; flex-direction: column; gap: 5px; }
+.cp-lbl { font-size: 0.62rem; letter-spacing: 2px; color: #3a4a6a; font-weight: 700; }
+.cp-track {
+  height: 14px; border-radius: 7px; position: relative; overflow: visible;
+}
+.cp-track input[type=range] {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer; margin: 0;
+}
+.cp-thumb {
+  position: absolute; top: 50%; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; border: 2px solid rgba(0,0,0,.5);
+  box-shadow: 0 1px 5px rgba(0,0,0,.7); transform: translate(-50%,-50%);
+  pointer-events: none;
+}
+
+.cp-bottom { display: flex; gap: 10px; align-items: center; margin-top: auto; }
+.cp-preview { width: 40px; height: 40px; border-radius: 7px; border: 1px solid #2a3a5a; flex-shrink: 0; }
+.cp-presets { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; }
+.cp-preset {
+  width: 22px; height: 22px; border-radius: 4px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.12); transition: transform .1s, border-color .1s;
+  flex-shrink: 0;
+}
+.cp-preset:hover { transform: scale(1.2); border-color: rgba(255,255,255,.5); }
+
+/* ── Events ── */
+.events-wrap { flex: 1; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.events-title { font-size: 0.65rem; letter-spacing: 2px; color: #2a3650; font-weight: 700; flex-shrink: 0; }
+.events-list  { overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.ev {
+  display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+  border-radius: 5px; background: #0d1220; border-left: 3px solid #222;
+  font-size: 0.8rem; animation: evslide .18s ease; flex-shrink: 0;
+}
+@keyframes evslide { from { opacity:0; transform: translateX(-8px); } to { opacity:1; transform:none; } }
+.ev-t  { color: #556; font-size: 0.68rem; min-width: 32px; }
+.ev-ic { font-size: 0.9rem; }
+.ev-tx { flex: 1; }
+.e-kill  { border-left-color: #3a70ff; }
+.e-death { border-left-color: #cc2a18; }
+.e-bomb  { border-left-color: #e05020; }
+.e-win   { border-left-color: #30bc58; }
+.e-lose  { border-left-color: #bc2818; }
+.e-tm    { border-left-color: #cca820; }
+.e-enemy { border-left-color: #20bc50; }
+.e-ammo  { border-left-color: #bc6018; }
+.e-phase { border-left-color: #2a3a5a; }
+
+/* ── Visualisation du ruban LED : voir ledview.css (composant partagé) ── */
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span class="team team-none" id="team">—</span>
+  <div style="text-align:center">
+    <div class="kills" id="kills">0</div>
+    <div class="kills"><span>KILLS</span></div>
+  </div>
+  <span class="phase phase-over" id="phase">—</span>
+  <div class="conn">
+    <div class="dot dot-lost" id="dot"></div>
+    <span id="conn-txt">déconnecté</span>
+  </div>
+</div>
+
+<div class="bomb-card" id="bomb-card">
+  <div class="bomb-icon">💣</div>
+  <div class="bomb-info">
+    <div class="bomb-label">BOMBE PLANTÉE</div>
+    <div class="bomb-timer" id="bomb-timer">40.0</div>
+  </div>
+  <div class="bomb-bar-wrap">
+    <div class="bomb-bar-label">TEMPS RESTANT</div>
+    <div class="bomb-bar-bg">
+      <div class="bomb-bar-fill" id="bomb-bar" style="width:100%;background:#e05020"></div>
+    </div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-label">SANTÉ</span>
+    <div class="bar-bg"><div class="bar-fill" id="hp-bar" style="width:100%;background:#30bc58"></div></div>
+    <span class="stat-val" id="hp-val">100</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">ARMURE</span>
+    <div class="bar-bg"><div class="bar-fill" id="arm-bar" style="width:0%;background:#3a78dd"></div></div>
+    <span class="stat-val" id="arm-val">0</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">MUNITIONS</span>
+    <div class="bar-bg"><div class="bar-fill" id="ammo-bar" style="width:100%;background:#bc6018"></div></div>
+    <span class="stat-val" id="ammo-val">—</span>
+  </div>
+</div>
+
+<div id="led-monitor"></div>
+
+<div class="controls">
+  <button class="btn-power btn-on" id="power-btn">⏻ &nbsp;Allumé</button>
+  <div class="cp-trigger" id="cp-trigger">
+    Couleur menu
+    <div class="cp-swatch" id="cp-swatch"></div>
+  </div>
+  <a href="/settings.html" style="margin-left:auto;color:#6b7280;font-size:12px;text-decoration:none;padding:6px 12px;border:1px solid #1e2535;border-radius:5px;white-space:nowrap">⚙ Animations</a>
+</div>
+
+<div class="cp-panel" id="cp-panel">
+  <div class="cp-wheel-wrap">
+    <canvas id="cp-wheel" width="160" height="160"></canvas>
+    <div class="cp-dot" id="cp-dot"></div>
+  </div>
+  <div class="cp-right">
+    <div class="cp-row">
+      <span class="cp-lbl">LUMINOSITÉ</span>
+      <div class="cp-track" id="bright-track">
+        <input type="range" id="cp-v" min="0" max="255" value="180">
+        <div class="cp-thumb" id="bright-thumb"></div>
+      </div>
+    </div>
+    <div class="cp-row">
+      <span class="cp-lbl">BLANC (W)</span>
+      <div class="cp-track" style="background:linear-gradient(to right,#111,#fff)">
+        <input type="range" id="cp-w" min="0" max="255" value="0">
+        <div class="cp-thumb" id="white-thumb"></div>
+      </div>
+    </div>
+    <div class="cp-bottom">
+      <div class="cp-preview" id="cp-preview"></div>
+      <div class="cp-presets" id="cp-presets"></div>
+    </div>
+  </div>
+</div>
+
+<div class="events-wrap">
+  <div class="events-title">ÉVÉNEMENTS</div>
+  <div class="events-list" id="evlist"></div>
+</div>
+
+<script src="/ledview.js"></script>
+<script>
+// ── Event definitions ──
+const EV = {
+  PLAYER_KILL:      { ic:'💀', tx: e=>`Kill (+${e.count})`,                       cl:'e-kill'  },
+  PLAYER_DIED:      { ic:'☠️', tx:()=>'Tu es mort',                                cl:'e-death' },
+  BOMB_PLANTED:     { ic:'💣', tx:()=>'Bombe plantée',                             cl:'e-bomb'  },
+  BOMB_DEFUSED:     { ic:'🔵', tx:()=>'Bombe désamorcée',                          cl:'e-win'   },
+  BOMB_EXPLODED:    { ic:'💥', tx:()=>'Bombe explosée',                            cl:'e-bomb'  },
+  BOMB_COUNTDOWN:   { ic:'⏱️', tx: e=>`${e.seconds}s restantes !`,                 cl:'e-bomb'  },
+  ROUND_WIN:        { ic:'✅', tx:()=>'Round gagné',                               cl:'e-win'   },
+  ROUND_LOSE:       { ic:'❌', tx:()=>'Round perdu',                               cl:'e-lose'  },
+  MATCH_WON:        { ic:'🏆', tx:()=>'Partie gagnée',                             cl:'e-win'   },
+  MATCH_LOST:       { ic:'💔', tx:()=>'Partie perdue',                             cl:'e-lose'  },
+  ALL_ENEMIES_DEAD: { ic:'🟢', tx:()=>'Tous les ennemis éliminés',                 cl:'e-win'   },
+  TEAMMATE_DIED:    { ic:'🟡', tx: e=>`Coéquipier mort${e.name?' : '+e.name:''}`,  cl:'e-tm'    },
+  ENEMY_DIED:       { ic:'🔴', tx: e=>`Ennemi éliminé${e.name?' : '+e.name:''}`,   cl:'e-enemy' },
+  LOW_AMMO:         { ic:'🔶', tx:()=>'Munitions basses',                          cl:'e-ammo'  },
+  EMPTY_AMMO:       { ic:'🚫', tx:()=>'Plus de munitions',                         cl:'e-ammo'  },
+  PHASE_CHANGE:     { ic:'🔄', tx: e=>`Phase : ${e.phase}`,                        cl:'e-phase' },
+};
+
+function relTime(ms) {
+  const s = Math.floor((Date.now() - ms) / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s/60)}m`;
+}
+function hpColor(v)    { return v > 60 ? '#30bc58' : v > 30 ? '#d8a020' : '#cc2818'; }
+function ammoColor(r)  { return r > 0.4 ? '#bc6018' : r > 0.2 ? '#c04010' : '#a01010'; }
+
+// ── State ──
+let lastState = null, lastStateAt = 0, lastEventCount = 0;
+
+function applyState(state, events) {
+  lastState = state; lastStateAt = Date.now();
+
+  const teamEl = document.getElementById('team');
+  if      (state.playerTeam==='CT') { teamEl.className='team team-ct'; teamEl.textContent='CT'; }
+  else if (state.playerTeam==='T')  { teamEl.className='team team-t';  teamEl.textContent='T';  }
+  else                               { teamEl.className='team team-none'; teamEl.textContent='—'; }
+
+  document.getElementById('kills').textContent = state.roundKills ?? 0;
+
+  const ph = document.getElementById('phase');
+  const pmap = { live:['phase-live','LIVE'], freezetime:['phase-freezetime','FREEZE'], over:['phase-over','FIN'] };
+  const [pcls, ptxt] = state.inMenu ? ['phase-menu','MENU'] : (pmap[state.roundPhase] ?? ['phase-over','—']);
+  ph.className=`phase ${pcls}`; ph.textContent=ptxt;
+
+  document.getElementById('hp-bar').style.cssText=`width:${state.health}%;background:${hpColor(state.health)}`;
+  document.getElementById('hp-val').textContent=state.health;
+  document.getElementById('arm-bar').style.width=`${state.armor}%`;
+  document.getElementById('arm-val').textContent=state.armor;
+
+  if (state.ammo) {
+    const r = state.ammo.clipMax > 0 ? state.ammo.clip/state.ammo.clipMax : 0;
+    document.getElementById('ammo-bar').style.cssText=`width:${r*100}%;background:${ammoColor(r)}`;
+    document.getElementById('ammo-val').textContent=`${state.ammo.clip} / ${state.ammo.clipMax}`;
+  } else {
+    document.getElementById('ammo-bar').style.width='0%';
+    document.getElementById('ammo-val').textContent='—';
+  }
+
+  if (events.length !== lastEventCount) {
+    lastEventCount = events.length;
+    document.getElementById('evlist').innerHTML = events.map(ev => {
+      const d = EV[ev.type] ?? { ic:'•', tx:()=>ev.type, cl:'' };
+      return `<div class="ev ${d.cl}"><span class="ev-t">${relTime(ev.time)}</span><span class="ev-ic">${d.ic}</span><span class="ev-tx">${d.tx(ev)}</span></div>`;
+    }).join('');
+  }
+}
+
+// ── Bomb animation ──
+function animateBomb() {
+  const card=document.getElementById('bomb-card'), timer=document.getElementById('bomb-timer'), bar=document.getElementById('bomb-bar');
+  if (lastState?.bombState==='planted') {
+    const elapsed=(Date.now()-lastStateAt)/1000;
+    const countdown=Math.max(0,lastState.bombCountdown-elapsed);
+    card.classList.add('on');
+    timer.textContent=countdown.toFixed(1);
+    timer.classList.toggle('pulse',countdown<=10);
+    bar.style.width=`${(countdown/40)*100}%`;
+    bar.style.background=countdown>20?'#e05020':countdown>10?'#cc2010':'#ff1000';
+  } else { card.classList.remove('on'); }
+  requestAnimationFrame(animateBomb);
+}
+requestAnimationFrame(animateBomb);
+setInterval(()=>{ if(lastEventCount>0) lastEventCount=-1; }, 10000);
+
+// ── Color picker ──
+const PRESETS = ['#ff2020','#ff8800','#ffdd00','#00dd44','#00ccff','#0055ff','#aa00ff','#ff0088','#ffffff','#606060'];
+
+let cpH=180, cpS=0.7, cpV=180, cpW=0;
+
+function hsvToRgb(h,s,v) {
+  h=((h%360)+360)%360;
+  const i=Math.floor(h/60), f=h/60-i;
+  const p=v*(1-s), q=v*(1-f*s), t=v*(1-(1-f)*s);
+  const m=[[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i];
+  return m.map(c=>Math.round(c));
+}
+
+function rgbToHex(r,g,b) {
+  return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+
+function hexToHsv(hex) {
+  const r=parseInt(hex.slice(1,3),16)/255, g=parseInt(hex.slice(3,5),16)/255, b=parseInt(hex.slice(5,7),16)/255;
+  const max=Math.max(r,g,b), min=Math.min(r,g,b), d=max-min;
+  let h=0;
+  if(d>0) {
+    if(max===r) h=((g-b)/d+6)%6;
+    else if(max===g) h=(b-r)/d+2;
+    else h=(r-g)/d+4;
+    h*=60;
+  }
+  const s=max===0?0:d/max;
+  return [h, s, Math.round(max*255)];
+}
+
+function drawWheel() {
+  const canvas=document.getElementById('cp-wheel');
+  const ctx=canvas.getContext('2d');
+  const sz=canvas.width, cx=sz/2, cy=sz/2, r=sz/2-1;
+  const img=ctx.createImageData(sz,sz);
+  for(let y=0;y<sz;y++) {
+    for(let x=0;x<sz;x++) {
+      const dx=x-cx, dy=y-cy, d=Math.sqrt(dx*dx+dy*dy);
+      if(d>r) continue;
+      const h=(Math.atan2(dy,dx)*180/Math.PI+360)%360;
+      const s=d/r;
+      const [rr,gg,bb]=hsvToRgb(h,s,cpV);
+      const i=(y*sz+x)*4;
+      img.data[i]=rr; img.data[i+1]=gg; img.data[i+2]=bb; img.data[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  updateDot();
+}
+
+function updateDot() {
+  const canvas=document.getElementById('cp-wheel');
+  const cx=canvas.width/2, cy=canvas.height/2, r=canvas.width/2-1;
+  const a=cpH*Math.PI/180, d=cpS*r;
+  const dot=document.getElementById('cp-dot');
+  dot.style.left=`${cx+d*Math.cos(a)}px`;
+  dot.style.top =`${cy+d*Math.sin(a)}px`;
+}
+
+function updateBrightTrack() {
+  const [rr,gg,bb]=hsvToRgb(cpH,cpS,255);
+  document.getElementById('bright-track').style.background=
+    `linear-gradient(to right,#000,rgb(${rr},${gg},${bb}))`;
+  const pct=cpV/255*100;
+  document.getElementById('bright-thumb').style.left=`${pct}%`;
+  document.getElementById('white-thumb').style.left=`${cpW/255*100}%`;
+}
+
+function currentRgbw() {
+  const [r,g,b]=hsvToRgb(cpH,cpS,cpV);
+  return { r, g, b, w: cpW };
+}
+
+function updatePreview() {
+  const {r,g,b,w}=currentRgbw();
+  const wr=Math.round(Math.min(255,r+w)), wg=Math.round(Math.min(255,g+w)), wb=Math.round(Math.min(255,b+w));
+  document.getElementById('cp-preview').style.background=`rgb(${wr},${wg},${wb})`;
+  document.getElementById('cp-swatch').style.background=`rgb(${wr},${wg},${wb})`;
+}
+
+async function sendColor() {
+  const {r,g,b,w}=currentRgbw();
+  await fetch('/api/config',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({bgColor:{r,g,b,w}}),
+  });
+}
+
+// Wheel interaction
+const wheel=document.getElementById('cp-wheel');
+let dragging=false;
+
+function pickFromWheel(e) {
+  const rect=wheel.getBoundingClientRect();
+  const cx=wheel.width/2, cy=wheel.height/2, r=wheel.width/2-1;
+  const dx=(e.clientX||e.touches[0].clientX)-rect.left-cx;
+  const dy=(e.clientY||e.touches[0].clientY)-rect.top-cy;
+  const d=Math.min(Math.sqrt(dx*dx+dy*dy),r);
+  cpH=((Math.atan2(dy,dx)*180/Math.PI)+360)%360;
+  cpS=d/r;
+  drawWheel(); updateBrightTrack(); updatePreview(); sendColor();
+}
+
+wheel.addEventListener('mousedown',e=>{ dragging=true; pickFromWheel(e); });
+wheel.addEventListener('touchstart',e=>{ e.preventDefault(); dragging=true; pickFromWheel(e); },{passive:false});
+document.addEventListener('mousemove',e=>{ if(dragging) pickFromWheel(e); });
+document.addEventListener('touchmove',e=>{ if(dragging){ e.preventDefault(); pickFromWheel(e); } },{passive:false});
+document.addEventListener('mouseup',()=>dragging=false);
+document.addEventListener('touchend',()=>dragging=false);
+
+// Brightness slider
+document.getElementById('cp-v').addEventListener('input',e=>{
+  cpV=+e.target.value; drawWheel(); updateBrightTrack(); updatePreview(); sendColor();
+});
+
+// White slider
+document.getElementById('cp-w').addEventListener('input',e=>{
+  cpW=+e.target.value;
+  document.getElementById('white-thumb').style.left=`${cpW/255*100}%`;
+  updatePreview(); sendColor();
+});
+
+// Presets
+const presetsEl=document.getElementById('cp-presets');
+PRESETS.forEach(hex=>{
+  const el=document.createElement('div');
+  el.className='cp-preset';
+  el.style.background=hex;
+  el.addEventListener('click',()=>{
+    [cpH,cpS,cpV]=hexToHsv(hex);
+    cpW=0;
+    document.getElementById('cp-v').value=cpV;
+    document.getElementById('cp-w').value=0;
+    drawWheel(); updateBrightTrack(); updatePreview(); sendColor();
+  });
+  presetsEl.appendChild(el);
+});
+
+// Toggle panel
+document.getElementById('cp-trigger').addEventListener('click',()=>{
+  document.getElementById('cp-panel').classList.toggle('open');
+});
+
+function applySettings(s) {
+  if(!s) return;
+  const btn=document.getElementById('power-btn');
+  btn.className='btn-power '+(s.powered?'btn-on':'btn-off');
+  btn.innerHTML=s.powered?'⏻ &nbsp;Allumé':'⏻ &nbsp;Éteint';
+
+  if(s.bgColor) {
+    const {r,g,b,w=0}=s.bgColor;
+    // Reconstruct HSV from RGB (ignore W for the wheel, show W on slider)
+    const hex=rgbToHex(r,g,b);
+    [cpH,cpS,cpV]=hexToHsv(hex);
+    cpW=w;
+    document.getElementById('cp-v').value=cpV;
+    document.getElementById('cp-w').value=cpW;
+    drawWheel(); updateBrightTrack(); updatePreview();
+  }
+}
+
+// Power button
+document.getElementById('power-btn').addEventListener('click',async()=>{
+  const btn=document.getElementById('power-btn');
+  const powered=btn.classList.contains('btn-off');
+  const res=await fetch('/api/config',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({powered}),
+  });
+  applySettings(await res.json());
+});
+
+// ── LED monitor visualization (composant partagé ledview.js) ──
+const ledEls = buildLedMonitor(document.getElementById('led-monitor'));
+
+// SSE
+function connect() {
+  const es=new EventSource('/events');
+  const dot=document.getElementById('dot'), txt=document.getElementById('conn-txt');
+  es.onopen=()=>{ dot.className='dot dot-ok'; txt.textContent='connecté'; };
+  es.onmessage=e=>{
+    const msg=JSON.parse(e.data);
+    if(msg.state) applyState(msg.state, msg.events);
+    if(msg.settings) applySettings(msg.settings);
+    if(msg.leds) applyLeds(ledEls, msg.leds);
+  };
+  es.onerror=()=>{
+    dot.className='dot dot-lost'; txt.textContent='déconnecté';
+    es.close(); setTimeout(connect,2000);
+  };
+}
+connect();
+
+// Init wheel
+drawWheel(); updateBrightTrack(); updatePreview();
+</script>
+</body>
+</html>

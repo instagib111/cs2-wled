@@ -1,0 +1,10 @@
+# Dépendances
+node_modules/
+
+# Données runtime (réglages persistés, logs de diagnostic)
+data/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

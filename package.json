@@ -1,0 +1,12 @@
+{
+  "name": "cs2-wled",
+  "version": "1.0.0",
+  "description": "CS2 GSI → WLED realtime LED controller",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
